@@ -22,12 +22,19 @@ or after 2026-11-04 lapses from the Usage Week beginning 2026-11-02 (its
 owner's canonical sentences. Owner decision 2026-11-17 ("New P34 models can
 operate on fully labeled histories"): no public text requires unlabeled
 history, a fully observed history is accepted, and applicability checklist
-items 2 and 3 read as the owner's text.
+items 2 and 3 read as the owner's text. Owner decision 2026-11-30 (the Sales
+tape): the tape is the whole record of each key, never cut; a label counts
+only its own line item's window; every menu is replayed alone, with no held
+stock or outstanding order modelled — so the `*stock*` and
+`qty_outstanding_T+N` columns are retired, no public text advises sampling a
+history or cutting a tape, and a sale outside the window is kept and not
+counted rather than refused.
 """
 
 from pathlib import Path
 import re
 import unittest
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -589,6 +596,107 @@ class FullyObservedHistoryLanguageTest(unittest.TestCase):
         self.assertIn("\n## Include the deals you did not take\n", data_format)
         self.assertIn("\n### How much unlabeled context is enough\n",
                       data_format)
+
+
+# The owner's rule of 2026-11-30, as 03-data-format.md states it once.
+TAPE_RULE = [
+    "**The tape is the whole record.** For every key in Menus, Sales carries "
+    "every recorded sale of that key, from the oldest recorded to the most "
+    "recent (`T ≤ 0`). Never cut it to the horizon, a window, a size limit, a "
+    "label policy or the options offered. Shortening a history drops whole "
+    "older menus; it never removes rows from the tape of a key you still send.",
+    "**A label counts only its own line item's window.** A line item of menu "
+    "*m* with quantity *q* earns only from sales at or after its arrival "
+    "(`T(m)` plus the lead time). Sales are taken in time order until *q* units "
+    "have sold or the horizon ends; what is left then follows the write-off. "
+    "Sales before `T(m)`, after the item sold out, or after the horizon stay on "
+    "the tape and never count. A line item whose window is still open at "
+    "`T = 0` (not sold out, horizon not reached) is unsettled: its `profit` is "
+    "blank.",
+    "**Every menu stands alone.** Each menu is replayed as if it were the only "
+    "lot ever bought: no stock on hand, no outstanding order, no earlier batch "
+    "still selling. Two menus that offer the same item each replay its full "
+    "tape from their own `T`, so a sale inside both windows counts for both. A "
+    "recorded `profit` follows the same rule, never a FIFO share of a ledger.",
+]
+# advice the rule retired: cutting a tape, sampling a history, refusing a sale
+# for its date inside the past
+RETIRED_TAPE_ADVICE = (
+    "sample or trim older history",
+    "sample older",
+    "sampled history",
+    "periods that carry a realized profit",
+    "outside the replay horizon",
+    "replay-horizon bound",
+    "inside the replay horizon",
+    "open position goes in",
+)
+
+
+class SalesTapeLanguageTest(unittest.TestCase):
+
+    def test_the_tape_rule_is_the_owners_text(self):
+        text = _flat(ROOT / "docs" / "03-data-format.md")
+        for paragraph in TAPE_RULE:
+            self.assertIn(paragraph, text)
+
+    def test_the_rule_is_stated_once_and_linked(self):
+        for path in PUBLIC_TEXT:
+            if path.name == "03-data-format.md":
+                continue
+            text = _flat(path)
+            self.assertNotIn("**The tape is the whole record.**", text, path)
+        for page in ("02-endpoints.md", "04-errors-and-checks.md"):
+            self.assertIn("03-data-format.md#the-tape-and-the-window",
+                          (ROOT / "docs" / page).read_text(), page)
+
+    def test_held_stock_columns_are_retired(self):
+        for path in [*PUBLIC_TEXT, *API_EXAMPLES]:
+            text = path.read_text()
+            self.assertNotIn("`*stock*`", text, path)
+            self.assertNotIn("*stock* wildcard", text, path)
+            # FIFO survives only as what a label never is
+            for match in re.finditer(r"FIFO", text):
+                self.assertEqual(
+                    text[max(0, match.start() - 8):match.start()], "never a ",
+                    (path, text[max(0, match.start() - 80):match.end() + 40]))
+        data_format = _flat(ROOT / "docs" / "03-data-format.md")
+        self.assertIn("### Stock you already hold Stock you already hold is "
+                      "not an input.", data_format)
+
+    def test_the_sample_sheet_carries_no_held_stock_columns(self):
+        sheet = ROOT / "examples" / "data" / "menu_api_sample.xlsx"
+        with zipfile.ZipFile(sheet) as book:
+            for name in book.namelist():
+                if not name.endswith((".xml", ".vml")):
+                    continue
+                part = book.read(name).decode("utf-8", "replace")
+                for word in ("qty_stock", "stock_qty", "qty_outstanding",
+                             "FIFO"):
+                    self.assertNotIn(word, part, (name, word))
+
+    def test_no_text_cuts_a_tape_or_samples_a_history(self):
+        for path in [*PUBLIC_TEXT, *API_EXAMPLES]:
+            text = _flat(path).lower()
+            for phrase in RETIRED_TAPE_ADVICE:
+                self.assertNotIn(phrase, text, (path, phrase))
+
+    def test_a_sale_outside_the_window_is_kept_not_refused(self):
+        errors = _flat(ROOT / "docs" / "04-errors-and-checks.md")
+        self.assertIn("A sale outside a line item's window is not an error",
+                      errors)
+        self.assertIn("This is those markets' limit, not a rule for other "
+                      "fits.", errors)
+        data_format = _flat(ROOT / "docs" / "03-data-format.md")
+        for counter in ("sales_rows_received", "sales_rows_dropped_blank_key",
+                        "sales_rows_not_counted_before_menu",
+                        "sales_rows_not_counted_after_horizon"):
+            self.assertIn(f"`{counter}`", data_format, counter)
+
+    def test_inbound_anchors_keep_their_headings(self):
+        data_format = (ROOT / "docs" / "03-data-format.md").read_text()
+        self.assertIn("\n### The tape and the window\n", data_format)
+        self.assertIn("\n### Stock you already hold\n", data_format)
 
 
 if __name__ == "__main__":

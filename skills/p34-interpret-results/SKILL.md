@@ -114,6 +114,12 @@ the terms that come with it (lead time, minimum, pack increment).
 - If the executable cost differs from the `unit_cost` the fit was given, the
   prediction was made on the old number. Report the difference; it is a reason
   to refit, not a reason to edit the result.
+- If you still hold units of the same item, the returned size is a fresh
+  lot's. Reducing it is yours to do, not the model's: subtract the units you
+  expect still to hold when the new lot arrives, take the largest quoted size
+  at or below what is left, and report the returned size, the units held and
+  the size you order
+  ([Stock you already hold](../../docs/03-data-format.md#stock-you-already-hold)).
 
 ### 6. Say how far the number can be trusted, even when nobody asked
 

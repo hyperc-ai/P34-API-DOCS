@@ -29,9 +29,11 @@ receive **one predicted menu**:
   reconstructed by replaying past deals works just as well, sent without a
   `historically_chosen` column — see [Your previous business
   policy](03-data-format.md#your-previous-business-policy-what-historically_chosen-marks).
-- **Sales** — your realized sales log. Used to *ground* the history: the
-  service replays your inventory economics (holding costs, write-offs, fees)
-  to reconstruct what every historical option would have earned.
+- **Sales** — your realized sales log: every recorded sale of each key, never
+  cut ([the tape and the window](03-data-format.md#the-tape-and-the-window)).
+  Used to *ground* the history: the service replays your inventory economics
+  (holding costs, write-offs, fees) to reconstruct what every historical
+  option would have earned.
 - **market_type** — the grounding configuration describing those economics.
 - **business description** — free text describing the business *and how its
   unit economics is computed* (fees, accumulated costs, holding costs;

@@ -59,13 +59,17 @@ otherwise pay a round trip for
 ([common 422 errors](../../docs/04-errors-and-checks.md#common-422-errors)):
 menu `0` reserved for the T=0 task rows, task rows present, no `profit` on a
 T=0 row, at most one `historically_chosen = 1` per `(menu, key)`, Sales dated
-`T <= 0` and inside the replay horizon, one `T` per key across historical
-menus, a `market_type` and a resolvable
+`T <= 0`, one `T` per key across historical menus, a `market_type` and a
+resolvable
 [business description](../../docs/02-endpoints.md#business-description).
 Under [`client_grounded`](../../docs/02-endpoints.md#bringing-your-own-labels-client_grounded)
-nothing is replayed, so the Sales, replay-horizon and description checks do not
-apply; what must hold instead is that at least one historical row carries a
-`profit`.
+nothing is replayed, so the description check does not apply; what must hold
+instead is that at least one historical row carries a `profit`.
+
+A Sales row outside its line item's window is not a 422 and not a reason to
+cut the tape: send each key's whole tape; intake keeps the rows outside the
+window and counts them in `parse_report` without counting them toward a label
+([The tape and the window](../../docs/03-data-format.md#the-tape-and-the-window)).
 
 For business-led fits, also review the description for a fixed cutoff,
 reproducible full or partial write-off calculation, and a dictionary of every

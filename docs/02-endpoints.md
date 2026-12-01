@@ -159,7 +159,7 @@ fit's compute is metered but not charged.
 | `insufficient_historical_data` | too few usable completed decisions with realized outcomes to fit the model reliably | add more historical decision periods with their realized outcomes; when `error` says every period's best order size was at an edge, check how your outcomes count the units sold and written off instead |
 | `quantity_not_identified` | the model refused your history: in every past decision period, buying less earned as much as or more than buying more, so it cannot learn when a larger order pays | check how your outcomes count the units sold — a deal that could sell more than one unit needs every unit it sold in Sales (several rows per key, or a qty above one); more history counted the same way does not help. See [Multiple observed quantities for one historical offer](03-data-format.md#multiple-observed-quantities-for-one-historical-offer) |
 | `model_orders_nothing` | the fit worked, but the model would not order anything | read `error`: the market may offer no good opportunity now, or the data cannot support enough confidence |
-| `historical_data_too_large` | the history exceeds the current processing limit | sample or trim older history, keeping whole decision groups |
+| `historical_data_too_large` | the history exceeds the current processing limit | drop whole older menus; keep the whole Sales tape of every key you still send — see [The tape and the window](03-data-format.md#the-tape-and-the-window) |
 | `grounding_service_failed` | grounding failed on our side | resubmit; contact support with the session id if it repeats |
 | `model_fit_failed` | the model fit failed on our side | resubmit; contact support with the session id if it repeats |
 | `fit_canceled` | the fit was canceled before it completed | submit again when ready |
@@ -428,9 +428,14 @@ choose it. State:
   including a failed-liquidation fallback; apply the same predetermined rules
   to history and task options without extending the holding period after
   seeing outcomes;
-- how later sales, returns and recoveries are treated, and how you handle
-  positions whose observation window has not yet reached the cutoff. An
-  incomplete window is not evidence of zero sales through the full horizon.
+- how later sales, returns and recoveries are treated. They stay on the
+  tape, and a label counts only what lands inside its line item's window;
+  what lands after it is on record and never counts
+  ([The tape and the window](03-data-format.md#the-tape-and-the-window)).
+- how you handle positions whose window is still open at `T = 0` (not sold
+  out, horizon not reached): they are unsettled and their `profit` stays
+  blank. An incomplete window is not evidence of zero sales through the full
+  horizon.
 
 Use formulas and actual business terms. For example, with purchase cost
 already deducted, `profit = net sale proceeds through cutoff − total purchase
@@ -674,9 +679,11 @@ required columns present, T=0 rows agreeing with menu `0`, at most one
 `historically_chosen` row per group, any additional choice requirements
 documented for the selected market, frames that line up, and train and eval
 carrying the same feature columns. **Plausibility** checks are advisory
-economics: the [volume floors](04-errors-and-checks.md#common-422-errors), the
-`historically_available` / `historically_chosen` consistency pair, and the
-replay-horizon bound on Sales.
+economics: the [volume floors](04-errors-and-checks.md#common-422-errors) and
+the `historically_available` / `historically_chosen` consistency pair. A Sales
+row outside its line item's window is neither: it is kept on the tape, counted
+in `parse_report` and never counted toward a label, with the checks on or off
+([The tape and the window](03-data-format.md#the-tape-and-the-window)).
 
 `"checks": "off"` skips the **plausibility** checks only, in any grounding
 mode. Like `grounding_mode`, it is accepted at the top level or inside

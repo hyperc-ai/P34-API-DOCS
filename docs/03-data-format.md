@@ -2,8 +2,11 @@
 
 Reference sample with per-column notes:
 [`examples/data/menu_api_sample.xlsx`](../examples/data/menu_api_sample.xlsx)
-(the [PDF](../examples/data/menu_api_sample.pdf) is a printout of the same
-sheet). Machine-readable variants of a complete tiny request live next to it:
+(the [PDF](../examples/data/menu_api_sample.pdf) is an older printout of the
+same sheet: it still shows two retired columns, `qty_stock` and
+`qty_outstanding_T+1` — do not send them, see [Stock you already
+hold](#stock-you-already-hold)). Machine-readable variants of a complete tiny
+request live next to it:
 `menus_sample.csv`, `sales_sample.csv`, `market_type_sample.json`, and
 `request_sample.json` (the exact `POST /fit` body those three combine into).
 [`request_client_grounded_sample.json`](../examples/data/request_client_grounded_sample.json)
@@ -45,12 +48,13 @@ option space, taken and untaken, is what makes the history usable.
 | *features…* | strongly recommended | any number of feature columns (naïve predictors, signals). **More useful features is better** — see [Features](#features-more-useful-features-is-better). |
 | `unit_cost` | **yes** | per-unit landed/acquisition cost — a special column the system interprets as the option's cost. Required and numeric on every row. Also participates in option exclusivity — see [One choice per key-date](#one-choice-per-key-date-qty-and-cost-are-mutually-exclusive). |
 | `unit_price` | **yes** | current/historical per-unit selling price — a special column the system interprets as price. If more historical prices are available, add them as *unrolled* feature columns going back in history: `price_T-1`, `price_T-2`, …; a naming pattern like `price1_T-1`, `price2_T-1` distinguishes different price measures when relevant. |
-| `*stock*` columns (e.g. `qty_stock`) | no | any column whose name matches the `*stock*` wildcard: the currently open (sellable) position for this key — the amount already in stock. A single market is assumed for all keys, so positions exit FIFO (first in, first out) when there were multiple past orders: profit depends on whether previous stock could be sold (full position close) before the new qty. At the predetermined cutoff, value unsold stock under the stated liquidation or write-off policy, including costs and residual value; a full write-off is one possible policy. |
-| `qty_outstanding_T+1` (`…T+N`) | no | inventory that must enter the FIFO process but is not yet sellable; the `T+N` suffix says it arrives in N time units. `T+0` is impossible by definition — anything already arrived belongs in the `*stock*` column. |
 | `qty` | **yes** | the deal-size option this row represents. Integer count-type values (1 apple, 2 apples) **or** floating-point values ($151.50, 38.566 kg) — but not both and not a mixture within one dataset. Required and numeric on every row. Options are **mutually exclusive** within a key-date — see [One choice per key-date](#one-choice-per-key-date-qty-and-cost-are-mutually-exclusive). |
 | `historically_available` | no | 1/0 — was this option actually available as a trade option at decision time. `0` marks a **grounded option**: a row whose features and outcome you were able to pre-calculate, but that was not actually selectable in the deal — e.g. only certain quantity combinations were tradeable because of MOQ or pack-size increments. Grounding more outcomes than were selectable is an optional, useful enrichment. **The column is optional and narrow in scope**: omit it and the whole history reads as real offers, which is what every dataset predating the column meant. It exists to keep an invented quote from being mistaken for one that was made, so it matters only where an *outcome is being replayed* from it. On declined, rejected, and unlabeled rows it changes nothing — see [Availability is not required on unlabeled rows](#availability-is-not-required-on-unlabeled-rows). |
 | `historically_chosen` | no | 1/0 — **your previous business policy**: the option your business actually took at that decision moment, out of the options that were on the table and whose outcome was known after the fact. Send it only when you have that record; **omit the column** when there is no previous business, or its decision data is not at hand when you fit. At most one flagged row per (menu, key), because `qty` is a mutex — see [One choice per key-date](#one-choice-per-key-date-qty-and-cost-are-mutually-exclusive); a group your business took nothing in carries no flag and stays in the history. Where the column is absent the service fills the model's reference row in when the datasets are formed — read [Your previous business policy](#your-previous-business-policy-what-historically_chosen-marks) before filling this column. |
-| `profit` | no | realized total profit of the decision. With a `historically_chosen` flag it belongs on the flagged row; without one, follow [Multiple observed quantities for one historical offer](#multiple-observed-quantities-for-one-historical-offer) when supplying known results. A value here marks the group as an **observed outcome** (labeled context); the number itself is not trusted — the economics are replayed from Sales, so send the Sales rows that produced it. When the precise outcome is unknown, leave it blank and put any *approximate* values in feature columns instead — propagated to **all rows** of the dataset, not just the ones lacking a label. Keep profits as close to the real, money-in-the-bank values as possible, updated with the very latest state of the sales process. **Must be blank on all T=0 task rows** — the task is the prediction target, and the API refuses outcome values for it. **For agreed enterprise integrations using [`client_grounded` grounding](02-endpoints.md#bringing-your-own-labels-client_grounded) this row's rules invert**: send `profit` on *every* historical option row you have valued, and the number is taken verbatim rather than replayed. |
+| `profit` | no | realized total profit of the decision. With a `historically_chosen` flag it belongs on the flagged row; without one, follow [Multiple observed quantities for one historical offer](#multiple-observed-quantities-for-one-historical-offer) when supplying known results. A value here marks the group as an **observed outcome** (labeled context); the number itself is not trusted — the economics are replayed from Sales, so send the Sales rows that produced it. When the precise outcome is unknown, leave it blank and put any *approximate* values in feature columns instead — propagated to **all rows** of the dataset, not just the ones lacking a label. Keep profits as close to the real money as possible: the line item's own outcome over its [window](#the-tape-and-the-window), updated with the latest state of the sales process, never a FIFO share of a ledger. **Must be blank on all T=0 task rows** — the task is the prediction target, and the API refuses outcome values for it. **For agreed enterprise integrations using [`client_grounded` grounding](02-endpoints.md#bringing-your-own-labels-client_grounded) this row's rules invert**: send `profit` on *every* historical option row you have valued, and the number is taken verbatim rather than replayed. |
+
+There is no column for stock you already hold or for orders still in
+transit — see [Stock you already hold](#stock-you-already-hold).
 
 Rules the server enforces (violations → HTTP 422 with a specific message):
 
@@ -59,7 +63,10 @@ Rules the server enforces (violations → HTTP 422 with a specific message):
 - **no ground truth for the task**: any non-blank `profit` on a T=0 row is
   rejected. The predict pipeline has no validation step and never holds
   "actual" values — results contain predictions only;
-- each historical key must appear in exactly one historical menu;
+- each historical key must appear in exactly one historical menu. An item
+  offered in several historical menus needs its own key in each of them (for
+  example `B0C1234567@2026-03-02`), and each of those keys carries the item's
+  whole tape;
 - `unit_cost`, `unit_price`, `qty` must be present and numeric.
 
 Messy-but-harmless input is tolerated and *counted* rather than rejected —
@@ -171,18 +178,19 @@ results, the member must send the **maximum observed quantity**, together with
 its known result, rather than the minimum observed quantity. This refers to
 the quantity, not the highest profit or the largest unobserved option.
 
-The Sales log must accordingly contain the **entire known cashflow history for
-that item**, not a subset corresponding to a smaller quantity. The history is
-assumed known and must support the result supplied for the maximum observed
-quantity.
+The Sales log accordingly carries the **entire known cashflow history for
+that item** — its whole tape, as for every key ([The tape and the
+window](#the-tape-and-the-window)) — never a subset corresponding to a smaller
+quantity. The history is assumed known and must support the result supplied
+for the maximum observed quantity.
 
 P34 replays every quantity option of a key against that key's Sales rows: an
-option of `q` units sells at most the units the Sales rows carry after it
-arrives, and the units it does not sell are written off under the market's
-write-off rule. A Sales log cut to the first unit of each deal therefore turns
-every larger option into extra unsold units: unless a larger order buys each
-unit cheaper, the smallest quantity earns the most in every deal, and the
-history cannot show when a larger order pays. The deeper models are then
+option of `q` units sells at most the units the Sales rows carry inside its
+window, from its arrival to the horizon, and the units it does not sell are
+written off under the market's write-off rule. A Sales log cut to the first
+unit of each deal therefore turns every larger option into extra unsold units:
+unless a larger order buys each unit cheaper, the smallest quantity earns the
+most in every deal, and the history cannot show when a larger order pays. The deeper models are then
 likely to refuse such a history with `quantity_not_identified` (likely, not
 certain: what they learn also depends on which offers they would buy), and
 `POST /validate` warns about it (`menus.quantity_not_identified`) before you
@@ -375,8 +383,9 @@ fit is only as truthful as that record. Send it as it stands:
 - **ordinary work is unaffected.** Formula columns, recorded cost, fee and
   holding rates, faithful mapping into the shape above, and business statistics
   such as a quantity-weighted average price are all fine — the test is purpose;
-- **shorten a history only by whole consecutive most-recent menus**, never a
-  selection of rows or keys inside them, and say what you dropped;
+- **shorten a history only by whole consecutive most-recent menus**: drop
+  whole older menus, never a selection of rows or keys inside them, and never
+  rows from the tape of a key you still send; say what you dropped;
 - **the T=0 menu carries every currently executable quantity option**, each
   with the cost and terms that actually apply to it. Thin historical support is
   a caveat to report, not a reason to prune a real choice; `profit` stays blank
@@ -404,8 +413,10 @@ the same response — none of it is silent, though all of it is easy to not read
 | `menus_rows_dropped_incomplete` | **row** | rows with a blank `key`, or a non-numeric `T` or `qty`. These cannot be placed in a menu or a group at all. If it takes *every* row, the request is a 422 instead. |
 | `menus_rows_dropped_no_choice` | — | **always `0`** since the flag became optional (2026-09-05); kept so older integrations that read it keep working. A group without a `historically_chosen = 1` row is no longer dropped — it is kept and receives the default business choice when the datasets are formed. |
 | `profit_values_ignored_on_non_chosen` | **cell** | a `profit` written on a row that is not the chosen row of a *flagged* group. The row survives; only the number is discarded, because the derived modes are about to recompute it. Never counts a row of a group without a flag — there the profit is the outcome you know. Always `0` under [`client_grounded`](02-endpoints.md#bringing-your-own-labels-client_grounded), which keeps every one of those values and reports them as `client_labeled_rows` instead. |
+| `sales_rows_received` | — | not a drop: every Sales row as you sent it, before anything is counted out. Compare it with your own row count to confirm the whole tape arrived. |
+| `sales_rows_dropped_blank_key` | **row** | Sales rows with a blank `key`. They belong to no key, so no line item can count them. |
 | `sales_rows_dropped_unknown_key` | **row** | Sales rows whose `key` is absent from the surviving historical menus. Note the cascade: a key that vanished with a no-choice group takes its sales with it, under *this* counter, not the menus one. |
-| `sales_rows_dropped_zero_or_blank_qty` | **row** | Sales rows with `qty` of 0 or blank. `unit_fee` is harvested from them **before** they go, so a per-key fee row that carries no quantity still does its job — and it is the only way a position that sold nothing can carry its fee. One value per key: intake refuses a key whose rows disagree. |
+| `sales_rows_dropped_nonpositive_or_blank_qty` | **row** | Sales rows with `qty` of 0, blank or negative (the older name `sales_rows_dropped_zero_or_blank_qty` carries the same value). `unit_fee` is harvested from them **before** they go, so a per-key fee row that carries no quantity still does its job — and it is the only way a position that sold nothing can carry its fee. One value per key: intake refuses a key whose rows disagree. |
 | `client_grounding_rows` | — | not a drop at all: how many rows carried `historically_available = 0`. Informational. |
 | `historically_chosen` | — | not a drop: `"provided"` when at least one historical row carried the flag, `"absent"` when the column was missing or flagged nothing. |
 | `menus_groups_without_choice` | — | not a drop: how many historical `(menu, key)` groups carried no flag and receive the [default business choice](#what-happens-without-it) when the datasets are formed. Equals every group when the column is absent. |
@@ -428,6 +439,16 @@ assert g.gt(0).any(), "column present but flags nothing — it will read as abse
 Everything a *labeled* group carries is kept: the non-chosen quantity options of
 an observed group are the counterfactuals, and they go to the model in full.
 
+**Kept, not counted.** A Sales row outside a line item's window is not a
+drop and not an error: it stays on the tape you sent, and no label counts it
+([The tape and the window](#the-tape-and-the-window)). Intake reports how many:
+
+| `parse_report` counter | what it counts |
+| --- | --- |
+| `sales_rows_not_counted_before_menu` | Sales rows dated before their key's menu (`T < T(menu)`). |
+| `sales_rows_not_counted_after_horizon` | Sales rows at or after `T(menu)` + `inventory_holding_weeks_before_writeoff`. Present only when that horizon is declared in `market_type.parameters`; without it, the replay's own horizon, from your business description, ends each window. |
+| `sales_log_rows` | what the replay receives: one row per key and replay week, from the key's menu on — and inside the declared horizon, when there is one. |
+
 ## The Sales table
 
 The Sales table is the **money tape**. For the model to function correctly
@@ -437,7 +458,9 @@ cash-return process — not estimates, not list prices, but what was really
 realized. The `profit` values in the historical menus should likewise be
 calculated as closely as possible to real values, updated with the **very
 latest** state of the sales process (returns, late fees, adjustments), since
-the replayed economics are only as honest as this tape.
+the replayed economics are only as honest as this tape. A return, fee or
+adjustment counts toward a line item only inside its window; one that lands
+after the window is on record, described, and not counted.
 
 | column | required | meaning |
 | --- | --- | --- |
@@ -450,9 +473,57 @@ the replayed economics are only as honest as this tape.
 | `unit_holding_cost` | no | per-unit storage/holding cost as incurred at that date. If holding costs have changed over time, recalculate historical rows to **current** holding costs. An entire column holding a single constant value is fine. |
 | `unit_fee` | no | a charge per unit **ordered**, one value per key. Replay subtracts `unit_fee × qty` of the option row once, at order time, whether or not those units later sell — so a position that sold part of its order, or nothing, still pays it in full. Send the same value on every Sales row of the key, or on one `qty = 0` placeholder row (any `T ≤ 0`); rows of one key that disagree are refused (422). This is the channel for a per-position charge (a settlement surcharge, a funding or listing fee): `unit_fee = charge / qty ordered`. It is **not** a commission that exists only when a unit sells — state such a fee, with its rate and basis, in the business description. See [Per-position charges](#per-position-charges-unit_fee-is-charged-on-ordered-units). |
 
-A sale is attributed to the key's menu: its replay week is `T − T(menu)`, and
-must fall within the write-off horizon set in `market_type`. Every sale must
-already have happened (`T ≤ 0`) — the pipeline refuses future information.
+A sale is attributed to the key's menu: its replay week is `T − T(menu)`.
+Every sale must already have happened (`T ≤ 0`) — the pipeline refuses future
+information. A sale outside a line item's window is not refused: it is kept on
+the tape and never counted, as the rules below say.
+
+### The tape and the window
+
+**The tape is the whole record.** For every key in Menus, Sales carries every
+recorded sale of that key, from the oldest recorded to the most recent
+(`T ≤ 0`). Never cut it to the horizon, a window, a size limit, a label policy
+or the options offered. Shortening a history drops whole older menus; it never
+removes rows from the tape of a key you still send.
+
+**A label counts only its own line item's window.** A line item of menu *m*
+with quantity *q* earns only from sales at or after its arrival (`T(m)` plus
+the lead time). Sales are taken in time order until *q* units have sold or the
+horizon ends; what is left then follows the write-off. Sales before `T(m)`,
+after the item sold out, or after the horizon stay on the tape and never
+count. A line item whose window is still open at `T = 0` (not sold out,
+horizon not reached) is unsettled: its `profit` is blank.
+
+**Every menu stands alone.** Each menu is replayed as if it were the only lot
+ever bought: no stock on hand, no outstanding order, no earlier batch still
+selling. Two menus that offer the same item each replay its full tape from
+their own `T`, so a sale inside both windows counts for both. A recorded
+`profit` follows the same rule, never a FIFO share of a ledger.
+
+Intake applies the window; it does not refuse rows for it. A row dated before
+its key's menu is kept and not counted. With
+`inventory_holding_weeks_before_writeoff` declared in `market_type.parameters`,
+so is a row at or after `T(menu)` plus that horizon; without it, the replay's
+own horizon, from your business description, ends each window. The counts are
+in [`parse_report`](#what-intake-drops-and-what-it-reports).
+
+Where the tape is your own sales, your stock-outs still censor it: a lot that
+sold out measured your stock, not the demand, so quantities above it stay
+unknown ([What happens without it](#what-happens-without-it)).
+
+### Stock you already hold
+
+Stock you already hold is not an input. P34 predicts every line item as a
+fresh lot. When you act on a prediction while you still hold units of the same
+item, reduce the order yourself: subtract the units you expect still to hold
+when the new lot arrives (stock on hand and orders in transit, less what sells
+or is written off before then), and round down to a quantity the supplier
+quotes.
+
+Do not send held stock or orders in transit as columns: the replay never
+reads them, and as features they would describe your own past positions
+rather than the offer. Do not net them out of the tape either; it stays the
+whole record of the key's sales.
 
 ### The tape and the profit must agree
 
@@ -610,7 +681,8 @@ recommended deployment path is iterative:
    than aiming for the perfect first payload.
 
 **"Small" means shallow, not narrow.** A declared shorter history window can
-reduce compute while retaining whole menus and their available information.
+reduce compute while retaining whole menus, their available information, and
+the whole Sales tape of every key they carry.
 Report exclusions and assess completeness explicitly. Each assessed historical
 and task menu needs at least 100 economically distinct feasible configurations,
 targeting 1,000 or more where supported, independently of quantity variants.

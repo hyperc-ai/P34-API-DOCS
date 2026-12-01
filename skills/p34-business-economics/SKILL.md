@@ -63,7 +63,9 @@ result. Collect, and make each of these a line in the description:
   per-order and payment charges, storage, anything deducted before the money
   lands;
 - **timing and inventory constraints** — lead time, pack size or minimum order,
-  stock already held, and how long stock may sit before it is written off;
+  and how long stock may sit before it is written off. Stock already held is
+  not an input: every menu is replayed as a fresh lot
+  ([Stock you already hold](../../docs/03-data-format.md#stock-you-already-hold));
 - **outcome and horizon treatment** — what counts as the outcome of a decision,
   over what window it is measured, and what happens to what does not sell;
 - **the formulas**, and which column each term maps to;
@@ -95,12 +97,14 @@ merely because the export stops.
 
 Per-unit acquisition cost is `unit_cost`, selling price is `unit_price`, the
 deal size is `qty`; the Sales tape carries `unit_fee` and `unit_holding_cost`,
-lead time is `T_lead`, open position goes in a `*stock*` column, and the
-write-off horizon is `inventory_holding_weeks_before_writeoff` in
+lead time is `T_lead`, and the write-off horizon is
+`inventory_holding_weeks_before_writeoff` in
 [`market_type`](../../docs/03-data-format.md#market_type). The column meanings
 are in [the Menus table](../../docs/03-data-format.md#the-menus-table) and
 [the Sales table](../../docs/03-data-format.md#the-sales-table) — read them
-there.
+there. There is no column for stock already held or orders in transit: every
+menu is replayed as the only lot ever bought, against its key's whole tape
+([The tape and the window](../../docs/03-data-format.md#the-tape-and-the-window)).
 
 Two fee channels, and they are not interchangeable. `unit_fee` is one value
 per key that the replay charges **on every unit ordered**, once, whether or not
@@ -134,10 +138,12 @@ The cheap, defensible ones:
 
 - **realized outcomes**, from a recorded tape and recorded terms. Units sold
   and units bought are different numbers, and the ones that never sold were
-  still paid for: at price `p`, fee rate `f` and recorded cost `c`, the outcome
-  is `p × (1 − f) × q_sold − c × q_bought − holding cost as the tape records
-  it + residual value at cutoff − disposal costs`, using the stated horizon
-  and write-off policy. It collapses to `(p × (1 − f) − c) × q` only when all
+  still paid for; units sold are the lot's own sales inside its window
+  ([The tape and the window](../../docs/03-data-format.md#the-tape-and-the-window)),
+  never a FIFO share of a ledger: at price `p`, fee rate `f` and recorded
+  cost `c`, the outcome is `p × (1 − f) × q_sold − c × q_bought − holding cost
+  as the tape records it + residual value at cutoff − disposal costs`, using
+  the stated horizon and write-off policy. It collapses to `(p × (1 − f) − c) × q` only when all
   bought units sold and no other costs apply. A batch that sold nothing by a
   full-write-off cutoff loses its purchase cost plus applicable costs; partial
   write-offs retain the explicitly stated residual value. Do not count the

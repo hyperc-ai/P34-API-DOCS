@@ -91,6 +91,9 @@ silent data loss:
 - keep **whole consecutive most-recent menus**, not a selection of rows or
   keys inside them — a menu is one decision moment and the model reads it as a
   complete option set;
+- the Sales tape of every key you still send stays **whole**: shortening drops
+  whole older menus, never Sales rows of a key you keep — see
+  [The tape and the window](../../../docs/03-data-format.md#the-tape-and-the-window);
 - report the window kept, the decision moments dropped, and why;
 - shortening the history is the supported way to make a dataset smaller;
   narrowing the live menu is not (see
@@ -111,9 +114,9 @@ The task menu is what the model will choose from, so it has to be the real
 choice set:
 
 - **every currently executable quantity option per candidate**, with the cost
-  and terms that actually apply — stock on hand, minimum order quantity, pack
-  or lot increments, every tier and break price, and any stated business
-  constraint. A schedule quoted as tiers or a step size has to be *expanded*
+  and terms that actually apply — the supplier's stock on hand, minimum order
+  quantity, pack or lot increments, every tier and break price, and any stated
+  business constraint. A schedule quoted as tiers or a step size has to be *expanded*
   into those rows: the quoted lines are prices, the rows are choices;
 - options are mutually exclusive within a key-date, so alternative quantities
   and alternative supplier costs all belong in the same group — see
@@ -175,7 +178,7 @@ facts it asks for.
 
 | Mode / path | Consequence of a missing flag, and what to do |
 | --- | --- |
-| `business_led` (the default when `grounding_mode` is omitted) | Where a group carries no flag there is no executed batch to reason from, and how much of that group the service can label then turns on facts only you hold. Supply them in the business description: what stock was held, whether it sold out, and what your sales figures actually measure. Omitting them is what limits the labels you get back; manufacturing a flag is not the remedy. |
+| `business_led` (the default when `grounding_mode` is omitted) | Where a group carries no flag there is no executed batch to reason from, and how much of that group the service can label then turns on facts only you hold. Supply them in the business description: how many units the business stocked, whether they sold out, and what your sales figures actually measure. Omitting them is what limits the labels you get back; manufacturing a flag is not the remedy. |
 | `grounding_mode: "client_grounded"` | **Reserved for enterprise use after consultation with HyperC** to preserve private knowledge and know-how; correct client grounding requires vast compute resources. Use `business_led` for standard member/agent workflows. In an agreed integration, historical outcome values are yours and are published verbatim; the service derives nothing. The requirements that exist for replay — a Sales tape that reconciles, a replay horizon, a business description — do not apply here. Send `profit` on every historical option row you have valued and leave the rest blank; the blanks become the unlabeled context. See [Bringing your own labels](../../../docs/02-endpoints.md#bringing-your-own-labels-client_grounded). |
 
 Check the response's echoed `grounding_mode`, `parse_report.historically_chosen`
