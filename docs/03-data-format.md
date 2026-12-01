@@ -34,8 +34,7 @@ that the business faced at one decision moment. Each line item is one option
 the business *may* have taken: every quantity/volume that could have been
 ordered must be present as its own row, not just the one that was ordered.
 One date may have multiple menus, meaning multiple portfolios could have been
-assembled at that date (over this REST API each historical *key* must still
-appear in exactly one historical menu). The model selects from menus the same
+assembled at that date; a key on one date is still one order (below). The model selects from menus the same
 way your business did: one option per group — so representing the *whole*
 option space, taken and untaken, is what makes the history usable.
 
@@ -63,10 +62,12 @@ Rules the server enforces (violations → HTTP 422 with a specific message):
 - **no ground truth for the task**: any non-blank `profit` on a T=0 row is
   rejected. The predict pipeline has no validation step and never holds
   "actual" values — results contain predictions only;
-- each historical key must appear in exactly one historical menu. An item
-  offered in several historical menus needs its own key in each of them (for
-  example `B0C1234567@2026-03-02`), and each of those keys carries the item's
-  whole tape;
+- a key may sit in several historical menus at different `T`: each (key, `T`)
+  is a line item of its own and replays the key's one tape from its own `T`
+  ([The tape and the window](#the-tape-and-the-window)). On one `T` it is one
+  order: offered in several menus of that date, its rows are pooled into one
+  line item, and a `historically_chosen` row for it in two of those menus is
+  refused;
 - `unit_cost`, `unit_price`, `qty` must be present and numeric.
 
 Messy-but-harmless input is tolerated and *counted* rather than rejected —
@@ -447,6 +448,9 @@ drop and not an error: it stays on the tape you sent, and no label counts it
 | --- | --- |
 | `sales_rows_not_counted_before_menu` | Sales rows dated before their key's menu (`T < T(menu)`). |
 | `sales_rows_not_counted_after_horizon` | Sales rows at or after `T(menu)` + `inventory_holding_weeks_before_writeoff`. Present only when that horizon is declared in `market_type.parameters`; without it, the replay's own horizon, from your business description, ends each window. |
+| `sales_rows_counted_in_several_windows` | Sales rows inside the windows of two or more line items of one key (menus closer together than the horizon): each of them counts the sale. |
+| `menus_dropped_unsettled` / `menus_rows_dropped_unsettled` | historical menus (and their rows) left out because their write-off is still ahead (`T + horizon > 0`). Business-led fits with a declared horizon only. |
+| `sales_rows_not_counted_unsettled` | Sales rows of a key whose every historical menu was left out that way. |
 | `sales_log_rows` | what the replay receives: one row per key and replay week, from the key's menu on — and inside the declared horizon, when there is one. |
 
 ## The Sales table
@@ -506,6 +510,18 @@ its key's menu is kept and not counted. With
 so is a row at or after `T(menu)` plus that horizon; without it, the replay's
 own horizon, from your business description, ends each window. The counts are
 in [`parse_report`](#what-intake-drops-and-what-it-reports).
+
+**A menu whose write-off is still ahead is left out.** With the horizon
+declared, a business-led fit leaves out every historical menu dated
+`T > −horizon`: its write-off (`T + horizon`) has not happened yet, so none of
+its outcomes is final. It leaves whole — every row, your own `profit`
+included — before anything is grounded, and `POST /validate` says so
+(`menus.unsettled_dropped`). Keep sending such menus: each enters a later fit
+once it is written off. Without a declared horizon the API cannot tell which
+menus are still selling; grounding then leaves the replayed outcomes of a
+still-open window blank, but keeps a `profit` you recorded on such a menu as
+sent — declare the horizon. A `client_grounded` fit keeps every menu: its
+labels are yours.
 
 Where the tape is your own sales, your stock-outs still censor it: a lot that
 sold out measured your stock, not the demand, so quantities above it stay
