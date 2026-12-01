@@ -186,9 +186,9 @@ P34 is designed around menus of mutually exclusive acquisition quantities follow
 | `unit_fee` | Per-unit exit fee assigned to the particular cash-return event |
 | holding cost | Normally zero; optional explicit capital charge if consistently modeled |
 
-### 4.2 Why the key must include decision time
+### 4.2 The key and decision time
 
-P34's public contract says each historical key may appear in exactly one historical menu. A Kalshi ticker will be observed repeatedly, such as 24 hours, 6 hours, 1 hour, and 15 minutes before an event. The key must therefore be unique to the decision instance:
+A Kalshi ticker will be observed repeatedly, such as 24 hours, 6 hours, 1 hour, and 15 minutes before an event. P34 accepts one key in several historical menus: each (key, T) is a line item of its own, with its own window of the ticker's one tape, so the plain ticker works when each observation has its own T. Two observations at the same T are one order. To keep them apart, or to give each decision instance an item of its own, make the key unique to the decision instance:
 
 ```text
 KXNFLGAME-EXAMPLE@2026-09-01T17:00:00Z
