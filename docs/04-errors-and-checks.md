@@ -43,6 +43,10 @@ are separate from business applicability and demonstrated profitability.
   `TRUE`/`FALSE` export, a locale that wrote `1,0`). Each counter's exact
   granularity — row, cell, or whole group — is tabulated in
   [what intake drops](03-data-format.md#what-intake-drops-and-what-it-reports).
+  Sales rows kept on the tape but outside every line item's window are counted
+  apart from the drops (`sales_rows_not_counted_before_menu`,
+  `sales_rows_not_counted_after_horizon`), and `sales_rows_received` lets you
+  check that the whole tape arrived.
 - `model` — the model version this fit will run on.
 - `business_description_source` — where the fit's
   [business description](02-endpoints.md#business-description) came from:
@@ -68,11 +72,10 @@ are separate from business applicability and demonstrated profitability.
 | `menu 0 is reserved for the task` | move historical rows off menu 0. |
 | `T=0 task rows must use the reserved menu id 0` | set `menu = 0` on the task rows. |
 | `no menu-0 (T=0) task rows` | include the current menu you want predicted. |
-| `dated after now (T > 0)` | your Sales contain future rows — trim to history. |
-| `outside the replay horizon` | a sale is dated more than `inventory_holding_weeks_before_writeoff` after its menu (or before it). |
+| `dated after now (T > 0)` | your Sales contain rows dated after now — remove those rows, and keep every row dated at or before it. A sale outside a line item's window is not an error: it stays on the tape and is never counted ([The tape and the window](03-data-format.md#the-tape-and-the-window)). |
 | `unit_fee differs between rows of one key` | `unit_fee` is one value per key, charged on every unit **ordered**. Send the same value on every Sales row of the key, or on one `qty = 0` placeholder row — see [per-position charges](03-data-format.md#per-position-charges-unit_fee-is-charged-on-ordered-units). |
 | `unit_fee given for keys whose menus rows lack a positive unit_cost` | the fee is applied as a fraction of the key's cost basis, so the key's historical Menus rows need a positive `unit_cost`. |
-| `keys appear in historical menus at multiple T values` | split those into distinct keys or separate requests. |
+| `keys appear in historical menus at multiple T values` | give the item its own key in each historical menu (for example `B0C1234567@2026-03-02`), each of those keys carrying the item's whole tape — or send separate requests. |
 | `T=0 keys do not quote their full order range` | on a market whose answer may only use the quantities your T=0 rows quote (t5market.com), default business-led grounding considers every order size from 1 to a key's `max_qty`, so each key must quote that range. Add a T=0 row for every quantity you can order for each key, from 1 to its `max_qty`, with the key's `unit_price` and `unit_cost` — or at least its smallest and largest order. Without a `max_qty` column, quote at least two quantities per key. The detail names how many keys fall short and gives examples; nothing was charged. |
 | `carries a single quantity row` | every historical key carries only the quantity that was ordered, on a fit whose rows are used as sent (`client_grounded`, or a business-led fit pinned to a non-default `grounding_executor`). Send the alternative quantity rows the business could have ordered (`profit` blank) — see [The Menus table](03-data-format.md#the-menus-table) — or submit it `business_led` on the default grounding, which adds them. A plausibility check: `checks: "off"` skips it, and the fit then fails on the cluster (below). |
 | `grounding failed: ...` | economics couldn't replay — the message names the failing constraint (e.g. non-integer sales qty). |
@@ -83,7 +86,7 @@ are separate from business applicability and demonstrated profitability.
 
 Other statuses you may meet: **401/403** — missing/invalid API key, or a
 feature your account isn't flagged for; **413** — request over your plan's
-size cap. Reduce the payload (for example, provide fewer menus or historical rows) and retry; **501** — you asked for `business_led`
+size cap. Reduce the payload by dropping whole older menus — the Sales tape of every key you still send stays whole — and retry; **501** — you asked for `business_led`
 [grounding](02-endpoints.md#grounding-modes) on a deployment that does not
 run that pipeline (`default` and `auto` also resolve to `business_led`; they do not bypass this refusal); **429** — no active subscription (subscribe in the console), or
 the plan's compute budget is exhausted for the current weekly or monthly
@@ -219,13 +222,16 @@ current-menu data and resubmit `/fit`. Reordering old rows does not refresh
 quotes. Use `T=0` and `menu=0` for the current options; there is no public
 top-level `tick` request field. Historical `T` values remain relative periods.
 
-A request may carry at most 100,000 menu rows, current and historical rows
-together; a larger request is refused at submission with the size feedback.
-The history you send is labeled and expanded by the market within a fixed row
-budget: when every quantity of every settled deal does not fit, each deal
-receives the same evenly spaced subset of quantities instead, so more history
-is served more coarsely rather than refused. If `/result` feedback still names
-the payload size, reduce menu or history rows and submit a fresh current menu.
+On the sponsored free markets (such as t5market.com), a request may carry at
+most 100,000 menu rows, current and historical rows together; a larger request
+is refused at submission with the size feedback. This is those markets' limit,
+not a rule for other fits. The history you send is labeled and expanded by the
+market within a fixed row budget: when every quantity of every settled deal
+does not fit, each deal receives the same evenly spaced subset of quantities
+instead, so more history is served more coarsely rather than refused. If
+`/result` feedback still names the payload size, drop whole older menus —
+never rows from the tape of a key you still send — and submit a fresh current
+menu.
 The plan's HTTP request cap and downstream preparation limits are separate; an
 initial HTTP 200 does not guarantee the latter was satisfied.
 

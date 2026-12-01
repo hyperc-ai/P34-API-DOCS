@@ -99,9 +99,13 @@ known.
 - Sales rows pass through with the money that was actually recorded. Do not
   round, aggregate or re-derive a tape that a `profit` was computed from — see
   [The tape and the profit must agree](../../docs/03-data-format.md#the-tape-and-the-profit-must-agree).
+- Send each key's **whole tape**: every recorded sale, from the oldest to the
+  most recent. Never cut it to the horizon or a window, and never net stock
+  you held out of it; each label counts only its own line item's window — see
+  [The tape and the window](../../docs/03-data-format.md#the-tape-and-the-window).
 - If you must reduce the history to fit a budget, take **whole consecutive
-  most-recent menus**, never a selection of rows, and report the window you
-  kept and what you dropped.
+  most-recent menus**, never a selection of rows, and never rows from the
+  tape of a key you keep; report the window you kept and what you dropped.
 
 ### 3. Build the T=0 task menu from the current option schedule
 

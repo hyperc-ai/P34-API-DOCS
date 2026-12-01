@@ -149,7 +149,7 @@ def main() -> None:
                          "knowledge and know-how; default: business-led grounding")
     ap.add_argument("--checks", default=None, choices=["on", "off"],
                     help="'off' skips the PLAUSIBILITY checks only (volume floors, "
-                         "historically_available consistency, replay horizon). "
+                         "historically_available consistency). "
                          "Structural and safety checks always run")
     ap.add_argument("--poll", type=int, default=30, help="seconds between /result polls")
     ap.add_argument("--timeout-min", type=int, default=30, help="give up after this many minutes")

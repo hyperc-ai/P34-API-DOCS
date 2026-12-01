@@ -143,9 +143,11 @@ You send **two tables and a config**, and later receive **one predicted menu**:
   others enterable but never tested) or fully observed; P34 fits both — see
   [observed and unobserved
   outcomes](docs/01-overview.md#observed-and-unobserved-outcomes-the-load-bearing-requirement).
-- **Sales** — your realized sales log. Used to *ground* the history: the service
-  replays your inventory economics (holding costs, write-offs, fees) to
-  reconstruct what every historical option would have earned.
+- **Sales** — your realized sales log: every recorded sale of each key, never
+  cut ([the tape and the window](docs/03-data-format.md#the-tape-and-the-window)).
+  Used to *ground* the history: the service replays your inventory economics
+  (holding costs, write-offs, fees) to reconstruct what every historical
+  option would have earned.
 - **market_type** — the grounding configuration describing those economics.
 - **business_description** — your business and, crucially, **how its unit
   economics is computed**. Under the recommended
