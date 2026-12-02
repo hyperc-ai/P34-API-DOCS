@@ -416,6 +416,7 @@ the same response — none of it is silent, though all of it is easy to not read
 | `profit_values_ignored_on_non_chosen` | **cell** | a `profit` written on a row that is not the chosen row of a *flagged* group. The row survives; only the number is discarded, because the derived modes are about to recompute it. Never counts a row of a group without a flag — there the profit is the outcome you know. Always `0` under [`client_grounded`](02-endpoints.md#bringing-your-own-labels-client_grounded), which keeps every one of those values and reports them as `client_labeled_rows` instead. |
 | `sales_rows_received` | — | not a drop: every Sales row as you sent it, before anything is counted out. Compare it with your own row count to confirm the whole tape arrived. |
 | `sales_rows_dropped_blank_key` | **row** | Sales rows with a blank `key`. They belong to no key, so no line item can count them. |
+| `sales_rows_dropped_blank_t` | **row** | Sales rows with a blank `T`. They cannot be placed on the tape, so no line item's window can hold them. |
 | `sales_rows_dropped_unknown_key` | **row** | Sales rows whose `key` is absent from the surviving historical menus. Note the cascade: a key that vanished with a no-choice group takes its sales with it, under *this* counter, not the menus one. |
 | `sales_rows_dropped_nonpositive_or_blank_qty` | **row** | Sales rows with `qty` of 0, blank or negative (the older name `sales_rows_dropped_zero_or_blank_qty` carries the same value). `unit_fee` is harvested from them **before** they go, so a per-key fee row that carries no quantity still does its job — and it is the only way a position that sold nothing can carry its fee. One value per key: intake refuses a key whose rows disagree. |
 | `client_grounding_rows` | — | not a drop at all: how many rows carried `historically_available = 0`. Informational. |
@@ -446,9 +447,10 @@ drop and not an error: it stays on the tape you sent, and no label counts it
 
 | `parse_report` counter | what it counts |
 | --- | --- |
-| `sales_rows_not_counted_before_menu` | Sales rows dated before their key's menu (`T < T(menu)`). |
-| `sales_rows_not_counted_after_horizon` | Sales rows at or after `T(menu)` + `inventory_holding_weeks_before_writeoff`. Present only when that horizon is declared in `market_type.parameters`; without it, the replay's own horizon, from your business description, ends each window. |
-| `sales_rows_counted_in_several_windows` | Sales rows inside the windows of two or more line items of one key (menus closer together than the horizon): each of them counts the sale. |
+| `sales_rows_not_counted_before_menu` | Sales rows dated before their key's first historical menu (`T < T(menu)`). |
+| `sales_rows_not_counted_after_horizon` | Sales rows in no window of their key after its first menu: at or after `T(menu)` + `inventory_holding_weeks_before_writeoff` for every menu of the key dated at or before them. Present only when that horizon is declared in `market_type.parameters`; without it, the replay's own horizon, from your business description, ends each window. |
+| `menus_keys_in_several_menus` | Keys in historical menus at several `T`. Each (key, `T`) is a line item of its own, with its own window of the key's one tape. |
+| `sales_rows_counted_in_several_windows` | Sales rows inside the windows of two or more line items of one key (menus closer together than the horizon, or any two without a declared one): each of them counts the sale. |
 | `menus_dropped_unsettled` / `menus_rows_dropped_unsettled` | historical menus (and their rows) left out because their write-off is still ahead (`T + horizon > 0`). Business-led fits with a declared horizon only. |
 | `sales_rows_not_counted_unsettled` | Sales rows of a key whose every historical menu was left out that way. |
 | `sales_log_rows` | what the replay receives: one row per key and replay week, from the key's menu on — and inside the declared horizon, when there is one. |

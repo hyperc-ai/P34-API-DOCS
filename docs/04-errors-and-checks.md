@@ -46,7 +46,10 @@ are separate from business applicability and demonstrated profitability.
   Sales rows kept on the tape but outside every line item's window are counted
   apart from the drops (`sales_rows_not_counted_before_menu`,
   `sales_rows_not_counted_after_horizon`), and `sales_rows_received` lets you
-  check that the whole tape arrived.
+  check that the whole tape arrived. A key in historical menus at several `T`
+  is counted (`menus_keys_in_several_menus`), and so are the sales inside two
+  or more of its windows (`sales_rows_counted_in_several_windows`). A Sales row
+  with no `T` is dropped and counted (`sales_rows_dropped_blank_t`).
 - `model` — the model version this fit will run on.
 - `business_description_source` — where the fit's
   [business description](02-endpoints.md#business-description) came from:
