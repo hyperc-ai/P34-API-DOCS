@@ -158,6 +158,7 @@ fit's compute is metered but not charged.
 | `grounding_input_needs_review` | grounding stopped on your data or description | do what `feedback` says |
 | `insufficient_historical_data` | too few usable completed decisions with realized outcomes to fit the model reliably | add more historical decision periods with their realized outcomes; when `error` says every period's best order size was at an edge, check how your outcomes count the units sold and written off instead |
 | `quantity_not_identified` | the model refused your history: in every past decision period, buying less earned as much as or more than buying more, so it cannot learn when a larger order pays | check how your outcomes count the units sold — a deal that could sell more than one unit needs every unit it sold in Sales (several rows per key, or a qty above one); more history counted the same way does not help. See [Multiple observed quantities for one historical offer](03-data-format.md#multiple-observed-quantities-for-one-historical-offer) |
+| `one_sided_outcomes` | P34 refused your history: none of the outcomes the model would learn from is a loss — 30 or more, every one a profit or break-even | label each losing deal with what it really made (write-offs, liquidations, expired listings); `feedback` gives the counts. More history labelled the same way does not help — see [A history with no losing deal](04-errors-and-checks.md#a-history-with-no-losing-deal) |
 | `model_orders_nothing` | the fit worked, but the model would not order anything | read `error`: the market may offer no good opportunity now, or the data cannot support enough confidence |
 | `historical_data_too_large` | the history exceeds the current processing limit | drop whole older menus; keep the whole Sales tape of every key you still send — see [The tape and the window](03-data-format.md#the-tape-and-the-window) |
 | `grounding_service_failed` | grounding failed on our side | resubmit; contact support with the session id if it repeats |
@@ -697,10 +698,11 @@ mode. Like `grounding_mode`, it is accepted at the top level or inside
 It **cannot** skip a structural check. Those exist because the cluster runner
 raises `KeyError` or silently mis-fits without them, so turning one off would
 trade a clear 422 at intake for an opaque failure hours later, on compute you
-have already paid for. Nor does it lift the two safety refusals — a `profit`
-on a T=0 row, and Sales dated after now — which protect the integrity of the
-prediction rather than your convenience. Both are still 422 with
-`"checks": "off"`.
+have already paid for. Nor does it lift the three safety refusals — a
+`profit` on a T=0 row, Sales dated after now, and
+[a history with no losing deal](04-errors-and-checks.md#a-history-with-no-losing-deal)
+— which protect the integrity of the prediction rather than your convenience.
+Each still refuses the fit with `"checks": "off"`.
 
 Reach for it when you know your data is right and P34's generic opinions about
 it are not: a market whose real order volumes sit below the floors, or an
