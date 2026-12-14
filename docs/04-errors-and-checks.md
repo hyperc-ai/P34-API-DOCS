@@ -67,6 +67,10 @@ are separate from business applicability and demonstrated profitability.
   [plausibility checks](02-endpoints.md#turning-the-plausibility-checks-off)
   ran. A fit submitted with `"checks": "off"` always says so here and in the
   published task's metadata.
+- `parse_report.label_signs` — your labels counted by sign: `labelled`,
+  `losses` (below zero), `break_even` (exactly zero), `profits` and
+  `smallest`. A history with 30 or more labels and no loss is refused
+  ([A history with no losing deal](#a-history-with-no-losing-deal)).
 
 ## Common 422 errors
 
@@ -76,6 +80,7 @@ are separate from business applicability and demonstrated profitability.
 | `T=0 task rows must use the reserved menu id 0` | set `menu = 0` on the task rows. |
 | `no menu-0 (T=0) task rows` | include the current menu you want predicted. |
 | `dated after now (T > 0)` | your Sales contain rows dated after now — remove those rows, and keep every row dated at or before it. A sale outside a line item's window is not an error: it stays on the tape and is never counted ([The tape and the window](03-data-format.md#the-tape-and-the-window)). |
+| `labelled outcomes in this history is a loss` | 30 or more of your outcomes are labelled and none is below zero (a break-even 0 is not a loss): the losses were left out. Label each losing deal with what it really made — see [A history with no losing deal](#a-history-with-no-losing-deal). `"checks": "off"` does not lift it. |
 | `unit_fee differs between rows of one key` | `unit_fee` is one value per key, charged on every unit **ordered**. Send the same value on every Sales row of the key, or on one `qty = 0` placeholder row — see [per-position charges](03-data-format.md#per-position-charges-unit_fee-is-charged-on-ordered-units). |
 | `unit_fee given for keys whose menus rows lack a positive unit_cost` | the fee is applied as a fraction of the key's cost basis, so the key's historical Menus rows need a positive `unit_cost`. |
 | `carry a historically_chosen row in more than one menu on the same T` | a key on one date is one order: flag the option the business took in one of those menus, or send them as one menu. |
@@ -144,6 +149,7 @@ ones are:
 | every internal fit candidate was skipped — too few observed (outcome-carrying) deals per menu | `insufficient_historical_data` | send more observed deals per decision moment — aim for 20+ per menu |
 | each historical key carries only the quantity that was ordered — the model calibrates along the quantity axis and skips a key with a single quantity point | `insufficient_historical_data` | send the alternative quantity rows the business could have ordered (`profit` blank), or let business-led automatic grounding add them — see [The Menus table](03-data-format.md#the-menus-table) |
 | in every completed deal the smallest order earns the most — typically Sales rows that carry only the first unit of a deal that could sell several, so a larger order can only add written-off units | `quantity_not_identified` | send every unit each deal sold in Sales (several rows per key, or a qty above one) — see [Multiple observed quantities for one historical offer](03-data-format.md#multiple-observed-quantities-for-one-historical-offer). More history counted the same way does not help. `POST /validate` warns `menus.quantity_not_identified` before you send the fit |
+| the outcomes the model would learn from hold no loss: 30 or more, every one a profit or break-even. For a business-led fit these are the outcomes P34 grounded for every option, checked after grounding | `one_sided_outcomes`, with the counts in `feedback` | label each losing deal with what it really made: write-offs, liquidations and expired listings, and a Sales tape that holds the sales that lost as well as those that made money. More history labelled the same way does not help — see [A history with no losing deal](#a-history-with-no-losing-deal) |
 | the fit finished, but its answer uses order quantities your T=0 menu did not quote, on a market whose answer may only use quoted quantities (t5market.com) | `result_outside_quoted_options` — terminal, the answer is never issued | list every quantity you can order for each key as its own T=0 row, from 1 to its `max_qty`, then submit a new fit. `/fit` refuses most such menus up front (see [Common 422 errors](#common-422-errors)) |
 | replaying your Sales tape did not reproduce the `profit` you reported. Either the economics in your business description are wrong, **or** the tape and the profit were computed from different quantities (a rounded/aggregated/re-derived export), **or** a charge never reached the tape | a grounding failure: `grounding_input_needs_review` with the diagnosis in `feedback` — or, when our automatic repair could not settle it, `grounding_service_failed` whose `feedback` says which data change usually gets through | read the diagnosis before changing anything — see [reading a reconciliation failure](#reading-a-reconciliation-failure) below |
 
@@ -204,6 +210,36 @@ for the grounding work it metered when the failure is a verdict on your input
 Both still cost you a full wait, so catching the volume conditions client-side
 before submitting (count your observed groups per qty) is worth the few lines
 of pandas.
+
+## A history with no losing deal
+
+P34 learns which few options pay from the many that do not. A history whose
+outcomes hold no loss cannot teach that: a model that never sees a losing deal
+forecasts a profit for every option. Such a history almost always means the
+losses were left out — write-offs, liquidations or expired listings left blank
+or never labelled, or a Sales tape that holds only the sales that made money.
+
+So P34 refuses a history with **at least 30 labelled outcomes and none below
+zero**. A break-even outcome (exactly 0) is not a loss: a history of profits
+and break-evens is refused too. A history with fewer labels is never refused
+for this.
+
+- `POST /validate` reports it as the error `labels.one_sided`.
+- `POST /fit` refuses it with a 422 before anything is queued or charged. A
+  mock fit is not refused: the same sentence is in
+  `parse_report.volume_warnings`.
+- `"checks": "off"` does not lift it.
+- A business-led fit is checked twice: at intake, on the outcomes you sent for
+  the deals you took, and after grounding, on the outcomes the model would
+  train on, which P34 grounded for every option. If those hold no loss, the
+  fit fails before any model runs, with `error_code: "one_sided_outcomes"` and
+  `failure_kind: "input"`; `feedback` gives the counts.
+
+Every `/validate` and `/fit` response counts your labels in
+`parse_report.label_signs`. Fix it in your data: label each losing deal with
+what it really made (a write-off made minus what it cost), keep every known
+outcome, and send the fit again. More history labelled the same way does not
+help.
 
 ## Quick self-checks before you file a support request
 
